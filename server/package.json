@@ -1,0 +1,22 @@
+{
+  "name": "@fruit-cahoots/server",
+  "version": "1.0.0",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsx watch src/local.ts",
+    "test": "jest"
+  },
+  "dependencies": {
+    "@fruit-cahoots/shared": "^1.0.0",
+    "aws-lambda": "^1.0.7",
+    "aws-sdk": "^2.1500.0"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.130",
+    "@types/node": "^20.11.0",
+    "@types/ws": "^8.5.10",
+    "tsx": "^4.7.0",
+    "typescript": "^5.3.3",
+    "ws": "^8.16.0"
+  }
+}
