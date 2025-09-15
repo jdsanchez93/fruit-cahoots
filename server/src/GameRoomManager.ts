@@ -6,6 +6,7 @@ import {
   MessageType,
   initializeConveyorBelt,
   advanceConveyorBelt,
+  consumeAndRefillBelt,
   calculateScore,
   isRoomReady,
   isVotingComplete,
@@ -19,7 +20,8 @@ export class GameRoomManager {
   private static readonly VOTING_TIMER_DURATION = 15000; // 15 seconds
   private static readonly AUGMENT_SELECTION_TIMER_DURATION = 20000; // 20 seconds
   private static readonly BELT_ADVANCE_DELAY = 1000;
-  private static readonly SCORING_DISPLAY_DURATION = 3000; // Increased since no consumption
+  private static readonly SCORING_DISPLAY_DURATION = 1500; // Shorter delay before refill
+  private static readonly REFILL_DISPLAY_DURATION = 1000; // Time for refill animation
   private static readonly MAX_ROUNDS = 20;
   private static readonly ROOM_CODE_LENGTH = 6;
 
@@ -197,7 +199,24 @@ export class GameRoomManager {
       broadcastCallback(room);
     }
     
-    // After scoring display, move to next round
+    // After scoring animation, move to refilling phase
+    setTimeout(() => {
+      this.startRefillingPhase(room, broadcastCallback);
+    }, GameRoomManager.SCORING_DISPLAY_DURATION);
+  }
+  
+  private startRefillingPhase(room: GameRoom, broadcastCallback?: BroadcastCallback) {
+    room.phase = GamePhase.REFILLING;
+    
+    // Consume items and refill the belt
+    room.conveyorBelt = consumeAndRefillBelt(room.conveyorBelt, room.players.length);
+    
+    // Broadcast the refilling phase with updated belt
+    if (broadcastCallback) {
+      broadcastCallback(room);
+    }
+    
+    // After refill animation, move to next round
     setTimeout(() => {
       room.currentRound++;
       
@@ -211,7 +230,7 @@ export class GameRoomManager {
       } else {
         this.startVotingPhase(room, broadcastCallback);
       }
-    }, GameRoomManager.SCORING_DISPLAY_DURATION); // Wait for scoring animation to complete
+    }, GameRoomManager.REFILL_DISPLAY_DURATION);
   }
   
   private startAugmentSelection(room: GameRoom, broadcastCallback?: BroadcastCallback) {

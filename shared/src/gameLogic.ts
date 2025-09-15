@@ -59,6 +59,32 @@ export function advanceConveyorBelt(belt: ConveyorBelt, steps: number): Conveyor
   return newBelt;
 }
 
+export function consumeAndRefillBelt(belt: ConveyorBelt, playerCount: number): ConveyorBelt {
+  // Create a new belt with consumed items removed
+  const newItems = [...belt.items];
+  
+  // Mark consumed items as null (will be filtered out)
+  for (let i = 0; i < playerCount; i++) {
+    const itemIndex = belt.currentPosition + i;
+    if (itemIndex < newItems.length) {
+      newItems[itemIndex] = null as any;
+    }
+  }
+  
+  // Filter out consumed items
+  const filteredItems = newItems.filter(item => item !== null);
+  
+  // Add new items to maintain belt length
+  while (filteredItems.length < belt.items.length) {
+    filteredItems.push(generateItem());
+  }
+  
+  return {
+    items: filteredItems,
+    currentPosition: belt.currentPosition
+  };
+}
+
 export function calculateScore(player: Player, item: Item): number {
   let scoreChange = item.value;
   

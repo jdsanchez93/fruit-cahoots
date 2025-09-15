@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Item, ItemType } from '@shared';
+import { Item, ItemType } from '@fruit-cahoots/shared';
 
 export class ConveyorBelt extends Phaser.GameObjects.Container {
   // Constants
@@ -9,6 +9,8 @@ export class ConveyorBelt extends Phaser.GameObjects.Container {
   private static readonly VISIBLE_ITEMS_BEHIND = 2;
   private static readonly VISIBLE_ITEMS_AHEAD = 8;
   private static readonly BELT_ANIMATION_DURATION = 1000;
+  private static readonly CONSUMPTION_ANIMATION_DURATION = 500;
+  private static readonly REFILL_ANIMATION_DURATION = 800;
 
   // Visual elements
   private beltSegments: Phaser.GameObjects.Image[] = [];
@@ -19,6 +21,8 @@ export class ConveyorBelt extends Phaser.GameObjects.Container {
   
   // State management
   private lastCurrentPosition: number = 0;
+  private consumedIndices: number[] = [];
+  private isRefilling: boolean = false;
   
   constructor(scene: Phaser.Scene, x: number, y: number) {
     super(scene, x, y);
@@ -69,8 +73,8 @@ export class ConveyorBelt extends Phaser.GameObjects.Container {
     // Check if position changed to animate
     const positionDiff = currentPosition - this.lastCurrentPosition;
     
-    if (positionDiff !== 0 && this.items.length > 0 && !skipAnimation) {
-      // Animate existing items first
+    if (positionDiff !== 0 && this.items.length > 0 && !skipAnimation && !this.isRefilling) {
+      // Animate existing items first (normal belt advancement)
       this.scene.tweens.add({
         targets: this.items,
         x: `-=${positionDiff * ConveyorBelt.SEGMENT_WIDTH}`,
@@ -81,12 +85,85 @@ export class ConveyorBelt extends Phaser.GameObjects.Container {
           this.rebuildItems(items, currentPosition);
         }
       });
+    } else if (this.isRefilling) {
+      // Special refill animation - slide in new items from the right
+      this.rebuildItems(items, currentPosition);
+      this.animateRefillSlide();
     } else {
       // No animation needed, just rebuild
       this.rebuildItems(items, currentPosition);
     }
     
     this.lastCurrentPosition = currentPosition;
+  }
+  
+  consumeItems(playerCount: number): Promise<void> {
+    return new Promise((resolve) => {
+      const itemsToConsume: Phaser.GameObjects.Container[] = [];
+      
+      // Find items that are positioned in player zones
+      // Player zones are at relative positions 0, 1, 2, 3 from currentPosition
+      this.items.forEach((item, visualIndex) => {
+        if (item instanceof Phaser.GameObjects.Container) {
+          // Calculate what relative position this visual item represents
+          // based on its position in the items array and the current belt state
+          const { visibleStart } = this.calculateVisibleRange(this.itemData, this.lastCurrentPosition);
+          const actualItemIndex = visibleStart + visualIndex;
+          const relativePos = actualItemIndex - this.lastCurrentPosition;
+          
+          // If this item is in a player zone (relative position 0-3) and within player count
+          if (relativePos >= 0 && relativePos < playerCount) {
+            itemsToConsume.push(item);
+            this.consumedIndices.push(actualItemIndex);
+          }
+        }
+      });
+      
+      // Animate consumption (scale down and fade out)
+      if (itemsToConsume.length > 0) {
+        this.scene.tweens.add({
+          targets: itemsToConsume,
+          scaleX: 0,
+          scaleY: 0,
+          alpha: 0,
+          duration: ConveyorBelt.CONSUMPTION_ANIMATION_DURATION,
+          ease: 'Back.easeIn',
+          onComplete: () => {
+            // Remove consumed items
+            itemsToConsume.forEach(item => {
+              const index = this.items.indexOf(item);
+              if (index > -1) {
+                this.items.splice(index, 1);
+              }
+              item.destroy();
+            });
+            resolve();
+          }
+        });
+      } else {
+        resolve();
+      }
+    });
+  }
+  
+  refillBelt(items: Item[], newPosition: number): Promise<void> {
+    return new Promise((resolve) => {
+      // Clear consumed indices as they're being refilled
+      this.consumedIndices = [];
+      
+      // Instead of rebuilding here, let updateItems handle the belt state
+      // We'll just set a flag to trigger the slide animation
+      this.isRefilling = true;
+      
+      // Update items with the slide animation
+      this.updateItems(items, newPosition, false);
+      
+      // Reset the flag after animation
+      setTimeout(() => {
+        this.isRefilling = false;
+        resolve();
+      }, ConveyorBelt.REFILL_ANIMATION_DURATION);
+    });
   }
 
   private clearExistingItems() {
@@ -135,6 +212,36 @@ export class ConveyorBelt extends Phaser.GameObjects.Container {
       
       this.items.push(itemContainer);
       this.add(itemContainer);
+    }
+  }
+  
+  private animateRefillSlide() {
+    // Find items in player zones and animate them sliding in from the right
+    const itemsToAnimate: Phaser.GameObjects.Container[] = [];
+    
+    this.items.forEach((item, visualIndex) => {
+      if (item instanceof Phaser.GameObjects.Container) {
+        const { visibleStart } = this.calculateVisibleRange(this.itemData, this.lastCurrentPosition);
+        const actualItemIndex = visibleStart + visualIndex;
+        const relativePos = actualItemIndex - this.lastCurrentPosition;
+        
+        // Only animate items in player zones (0-3)
+        if (relativePos >= 0 && relativePos < 4) {
+          itemsToAnimate.push(item);
+          // Start them offset to the right
+          item.x += ConveyorBelt.SEGMENT_WIDTH * 2;
+        }
+      }
+    });
+    
+    // Animate sliding into position
+    if (itemsToAnimate.length > 0) {
+      this.scene.tweens.add({
+        targets: itemsToAnimate,
+        x: `-=${ConveyorBelt.SEGMENT_WIDTH * 2}`,
+        duration: ConveyorBelt.REFILL_ANIMATION_DURATION,
+        ease: 'Power2.easeOut'
+      });
     }
   }
   

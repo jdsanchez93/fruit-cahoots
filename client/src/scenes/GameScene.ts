@@ -135,8 +135,12 @@ export class GameScene extends Phaser.Scene {
         // Only handle scoring once per round to prevent double scoring
         if (!this.hasScoredThisRound) {
           this.hasScoredThisRound = true;
-          this.handleScoring();
+          this.handleScoringWithConsumption();
         }
+        break;
+      case GamePhase.REFILLING:
+        // Handle belt refilling after consumption
+        this.handleBeltRefill();
         break;
       case GamePhase.AUGMENT_SELECTION:
         this.showAugmentSelection();
@@ -178,6 +182,37 @@ export class GameScene extends Phaser.Scene {
         }
       }
     });
+  }
+  
+  private async handleScoringWithConsumption() {
+    // Show scoring animations for all players
+    this.playerAreas.forEach((area, index) => {
+      if (this.gameRoom && this.gameRoom.players[index]) {
+        const player = this.gameRoom.players[index];
+        const itemIndex = this.gameRoom.conveyorBelt.currentPosition + index;
+        const item = this.gameRoom.conveyorBelt.items[itemIndex];
+        
+        if (item) {
+          area.showScoreChange(item);
+        }
+      }
+    });
+    
+    // Consume items with animation
+    const playerCount = this.gameRoom?.players.length || 0;
+    if (playerCount > 0) {
+      await this.conveyorBelt.consumeItems(playerCount);
+    }
+  }
+  
+  private async handleBeltRefill() {
+    // Wait for server to provide updated belt state
+    if (this.gameRoom?.conveyorBelt) {
+      await this.conveyorBelt.refillBelt(
+        this.gameRoom.conveyorBelt.items, 
+        this.gameRoom.conveyorBelt.currentPosition
+      );
+    }
   }
 
   private showAugmentSelection() {
